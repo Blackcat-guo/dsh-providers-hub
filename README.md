@@ -7,6 +7,18 @@
 
 > **使用声明**：本项目仅供学习研究使用，请遵守各服务提供方的服务条款。
 
+> **本仓库是二创派生版**：基于 [iJetLi/dsh-providers-hub](https://github.com/iJetLi/dsh-providers-hub)
+> 修改，新增**手机浏览器适配**。上游版权与许可证见 `LICENSE`。
+
+> **手机浏览器适配（派生版新增）**
+> - 服务端按 `User-Agent` 判定移动端（`src/mobile-client.ts`）：`account.create` 的
+>   codearts / officeace 分支在手机上**不再 spawn 本机 Chromium 无痕窗口**，改为把登录
+>   链接返回给前端。
+> - 客户端 `plugin-src/client/mobile-env.js` 用 **UA + 720px 视口**双判据（与
+>   `jet-hub-styles.js` 的断点逐字一致）；手机端登录提示改成「点下方链接在本机浏览器
+>   完成登录」，链接独占整行、最小点击高度 44px。
+> - 桌面端行为不变。
+
 > **推荐**：**与时俱进 莫要刻舟求剑**，magpie 插件推荐：<https://docs.qq.com/doc/DQ1pWTExHaEFtcFNY>
 
 deepseek-harness 插件：统一管理多个 AI 编程服务的账号，并把它们的模型接进 DSH

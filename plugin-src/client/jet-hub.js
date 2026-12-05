@@ -18,6 +18,8 @@ import { orderAfterDrop, dropPositionFromPointer } from './account-order.js';
 import { checkinCommitPlan, formatNextRunAt, needsHostRestartNotice } from './checkin-panel-logic.js';
 import { accountLimitActionState, policyBlockedHint, policyBlockedInfo } from './account-status.js';
 import { providerSwitchState } from './provider-toggle.js';
+// ★ 二创：手机浏览器识别（UA 与 720px 断点，与样式表同口径）。
+import { shouldUseMobileLoginFlow } from './mobile-env.js';
 // ⚠️ 冲突解法（PR !144 × origin/master × 本 fork 的 qoder 代理）：
 //    - HEAD（PR !144）：删掉了旧侧栏入口 store（那个 `sidebar-entry` 前缀的
 //      老 store 模块，上游已整块删除）的四个符号 —— 侧栏入口改由
@@ -7059,12 +7061,26 @@ function ProviderPanel({
         // ⚠️ 客户端**做不到**这件事：`window.open` 无法请求无痕模式（那是进程级
         // 启动参数），故由宿主 `spawn` 浏览器可执行文件完成，并把结果回传。
         //
+
+
         // ⚠️ 判据用 `res.incognitoOpened === true` **精确匹配**，不要写成
         // `!== false`：老宿主不返回该字段（`undefined`），必须让它走回退分支，
         // 否则升级期会出现「宿主没开、客户端也不开」= **窗口根本不出来**。
         //
         // `loginWindow` 两种打开方式都要持有：轮询结束时用它关窗。
         let loginWindow = null;
+        /**
+         * ★★ **手机浏览器分流（二创新增）**：
+         * 手机上不存在宿主的桌面 Chromium（宿主侧 `jet-hub-rpc.ts` 对
+         * codearts / officeace 已按 `client.mobile` 跳过 `openIncognitoWindow`），
+         * 而移动 Safari / Chrome 的 `window.open` 往往被手势过期或弱网拦掉。
+         * ⇒ 只要命中移动端 UA，就不再走去程里的弹窗/无痕确认，改为
+         * 「同一页跳转 + 返回后恢复」，或把链接交给用户。
+         *
+         * ⚠️ 只**前置**分流，不替换下面任何既有分支的字面形态
+         * （`codearts-incognito-login` / `login-link-copy` 两条守卫锚着它们）。
+         */
+        const mobileLoginFlow = shouldUseMobileLoginFlow();
         /**
          * ⚠️⚠️ **`incognitoOpened === true` 时：先问用户，再决定要不要再开一个**
          * （2026-10-25 合并审计的 P1 修法；2026-10-24 那版是**无条件再开**）。
@@ -7109,7 +7125,14 @@ function ProviderPanel({
          *   **一个都不改**（`codearts-incognito-login` / `minimax-forced-login` /
          *   `login-link-copy` 三条既有守卫都锚着它们）。
          */
-        if (!loginAutoOpenEnabled()) {
+        if (mobileLoginFlow) {
+          // 手机：把授权链接放到本页可点/可跳的位置，轮询照常进行。
+          // ⚠️ 手机上剪贴板几乎必然写不进去（非安全上下文 / 无手势），复制按钮做不了
+          //    主路径 ⇒ 必须**顺带复制一次**作兜底，失败也不弹全屏面板。
+          setLoginUrlForManual(loginUrl);
+          setLoginLinkCopied(await copyToClipboard(loginUrl, { silent: true }));
+          skipClientOpen = true;
+        } else if (!loginAutoOpenEnabled()) {
           const manualUrl = typeof res.forcedLoginUrl === 'string' && res.forcedLoginUrl.length > 0
             ? res.forcedLoginUrl
             : loginUrl;
@@ -7159,7 +7182,7 @@ function ProviderPanel({
           // （`undefined`），必须让它退回 `loginUrl`（升级期安全阀，与
           // `incognitoOpened` 同一取向）。
           //
-          // ⚠️⚠️ **回退分支必须保持字面形态**（`window.open(loginUrl, …)` +
+          // ⚠️⚠️ **回退分支必须保持字面形态**（`window.open(loginUrl, '_blank', …)` +
           // `setLoginUrlForManual(loginUrl)`）：那两条是**其余所有 provider** 的
           // 唯一登录通路，且被 `codearts-incognito-login.spec.ts` ④ 与
           // `login-link-copy.spec.ts` 当作锚点。本次修法**只在其前插一层分流**，
@@ -8039,7 +8062,11 @@ function ProviderPanel({
             role: 'alert',
           },
           React.createElement('div', null,
-            loginManualMode
+            shouldUseMobileLoginFlow()
+              // 手机端登录分流（本 fork）：本机没有可 spawn 的浏览器进程，无法自动开窗，
+              // 链接就是唯一入口 ⇒ 文案只说「点链接」，并提示回本页。
+              ? '已识别为手机浏览器：点下方链接在本机浏览器完成登录（建议用无痕 / 隐私窗口），完成后回到本页即可，轮询会自动接上。'
+              : loginManualMode
               // 手动模式（设置里关了「自动打开浏览器」）：文案说清「已复制」，
               // 复制失败时明确让用户手动选中（复制按钮自己也有三态文案）。
               ? (loginLinkCopied === false
@@ -8047,7 +8074,7 @@ function ProviderPanel({
                 : '已关闭「自动打开浏览器」：授权链接已复制到剪贴板，请粘贴到浏览器打开并完成登录。')
               // 非手动模式（弹窗被浏览器拦截）：保持原文案不变。
               : '登录窗口被浏览器拦截，请手动打开下方链接完成登录：'),
-          loginManualMode && (provider === 'codearts' || provider === 'officeace')
+          (loginManualMode || shouldUseMobileLoginFlow()) && (provider === 'codearts' || provider === 'officeace')
             // 这两家的授权页在华为云 SSO 域，普通窗口会**静默复用**已有会话
             // （「新建账号还是同一个号」的老缺陷）。关闭自动开窗后宿主不再开
             // 无痕窗 ⇒ 必须由用户自己在无痕窗口里打开。
@@ -8059,7 +8086,7 @@ function ProviderPanel({
             'data-copy-state': loginLinkCopied === false ? 'failed' : 'idle',
           },
             React.createElement('a', {
-              className: 'dim-jh-loginLink',
+              className: shouldUseMobileLoginFlow() ? 'dim-jh-loginLink dim-jh-loginLinkMobile' : 'dim-jh-loginLink',
               href: loginUrlForManual,
               target: '_blank',
               rel: 'noopener noreferrer',

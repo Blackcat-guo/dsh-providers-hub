@@ -716,6 +716,12 @@ const STYLES = `
 .dim-jh-loginLink { flex: 1 1 240px; min-width: 0; color: var(--dsw-alias-link); word-break: break-all; }
 /* 复制失败时把链接变成一次点击全选，用户能直接 Ctrl+C。 */
 .dim-jh-loginLinkRow[data-copy-state="failed"] .dim-jh-loginLink { user-select: all; }
+/* 手机端登录分流：手机没有可 spawn 的浏览器，链接就是唯一入口 ⇒ 做成整块可点的大目标。
+   拇指可点尺寸取 44px（iOS HIG / Material 的通用下限），字号放宽到 14px，
+   避免 300+ 字符的长链接在窄屏缩成 12px 一行看不清、点不准。 */
+.dim-jh-loginLinkMobile { flex: 1 1 100%; display: block; min-height: 44px; padding: 10px 12px; box-sizing: border-box; font-size: 14px; line-height: 20px; background: var(--dsw-alias-bg-elevated, rgba(127,127,127,0.08)); border-radius: 10px; }
+.dim-jh-loginLinkMobile:active { opacity: 0.7; }
+.dim-jh-loginLinkMobile + .dim-jh-btn { min-height: 44px; padding: 0 14px; font-size: 14px; }
 
 /* 登录弹窗 */
 .dim-jh-loginOverlay { position: fixed; inset: 0; background: rgba(0,0,0,0.3); display: flex; align-items: center; justify-content: center; z-index: 1000; }

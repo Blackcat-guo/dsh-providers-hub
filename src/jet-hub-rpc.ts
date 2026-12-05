@@ -33,6 +33,7 @@ import { dedupeMinimaxAccount } from './minimax-dedup.js'
 import { normalizePastedCookie } from './doubao-cookie.js'
 import { codeArtsBenefitModelIds } from './models.js'
 import { openIncognitoWindow, type ManualCallbackSubmitResult } from './login.js'
+import { clientContextFromRequest, type RpcClientContext } from './mobile-client.js'
 import { type ManualTraeCallbackSubmitResult } from './trae-oauth.js'
 import { AccountPool, asProxyText, isPolicyBlockedAccount } from './account-pool.js'
 import { getChannelFetcher } from './channel-http-client.js'
@@ -4867,7 +4868,7 @@ function registerJetHubEndpoints(
       }
 
       try {
-        const result = await handleMethod(call.method as string, call.payload, request.signal)
+        const result = await handleMethod(call.method as string, call.payload, request.signal, clientContextFromRequest(request))
         // ⚠️ 领取成功后清**临期折算缓存**（见 `ModelCatalogSource.clearExpiryCache`
         //    的长注释）：zcode 的每日额度要先领取才进 `balances` 桶，而「余额为 0」
         //    现在会被折算成 `UNUSABLE` 并被缓存 60 秒 ⇒ 不清就会让用户「签到成功了，
@@ -5215,7 +5216,7 @@ function registerJetHubEndpoints(
    * 的方法返回 `undefined` —— 否则 opencode 的方法名永远落不到这里，
    * 反过来（switch 先匹配）又会被别的 provider 的 case 误吞。
    */
-  async function handleMethod(method: string, payload: unknown, _signal?: AbortSignal): Promise<unknown> {
+  async function handleMethod(method: string, payload: unknown, _signal?: AbortSignal, client?: RpcClientContext): Promise<unknown> {
     if (method.startsWith('opencode.')) {
       const handled = await handleOpencodeRpc(ctx, pool, method, payload)
       if (handled !== undefined) return handled
@@ -6801,7 +6802,7 @@ function registerJetHubEndpoints(
           //    ⚠️ 打开失败（读不到默认浏览器 / spawn 失败）时返回 `false`，客户端
           //    据此回退到自己的 `window.open` —— 不让「换个打开方式」变成
           //    「开不了窗口」。
-          const incognitoOpened = openIncognitoWindow(started.loginUrl)
+          const incognitoOpened = client?.mobile === true ? false : openIncognitoWindow(started.loginUrl)
 
           return {
             ok: true,
@@ -7664,7 +7665,7 @@ function registerJetHubEndpoints(
           // ⚠️ 打开失败（读不到默认浏览器 / spawn 失败）时返回 `false`，
           //    客户端据此回退到自己的 `window.open` —— 保持原行为不变，
           //    不让「换个打开方式」变成「开不了窗口」。
-          const incognitoOpened = openIncognitoWindow(started.authorizeUrl)
+          const incognitoOpened = client?.mobile === true ? false : openIncognitoWindow(started.authorizeUrl)
 
           return {
             ok: true,
